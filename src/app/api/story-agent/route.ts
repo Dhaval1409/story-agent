@@ -1,13 +1,6 @@
-// /api/story-agent/route.ts
-
-import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
+import { HarmCategory, HarmBlockThreshold } from "@google/genai";
 import { NextResponse } from "next/server";
-
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY!);
-
-/* --------------------------------------------------
-   DIRECTOR LIST
--------------------------------------------------- */
+import { GEMINI_MODEL, getGeminiClient } from "@/lib/gemini";
 
 const DIRECTOR_LIST = `
 Select a storytelling style:
@@ -26,10 +19,6 @@ Select a storytelling style:
 Reply with the director name only.
 `;
 
-/* --------------------------------------------------
-   LANGUAGE SELECTION
--------------------------------------------------- */
-
 const LANGUAGE_SELECTION = `
 Which language should the narration be written in?
 
@@ -40,10 +29,6 @@ Options:
 
 Reply with the exact option.
 `;
-
-/* --------------------------------------------------
-   STORY SYSTEM INSTRUCTION
--------------------------------------------------- */
 
 const STORY_SYSTEM_INSTRUCTION = `
 You are a cinematic narration engine.
@@ -75,55 +60,42 @@ You must strictly follow the selected language instruction.
 Do not mix scripts.
 `;
 
-/* --------------------------------------------------
-   POST HANDLER
--------------------------------------------------- */
-
 export async function POST(req: Request) {
   try {
     const { idea, director, language } = await req.json();
 
     if (!idea || idea.trim().length < 5) {
       return NextResponse.json({
-        text: "Please provide a story idea first."
+        text: "Please provide a story idea first.",
       });
     }
 
     if (!director) {
       return NextResponse.json({
-        text: DIRECTOR_LIST
+        text: DIRECTOR_LIST,
       });
     }
 
     if (!language) {
       return NextResponse.json({
-        text: LANGUAGE_SELECTION
+        text: LANGUAGE_SELECTION,
       });
     }
 
-    /* -------- LANGUAGE ENFORCEMENT -------- */
-    /* -------- LANGUAGE ENFORCEMENT -------- */
-let languageInstruction = "";
-const lang = language.toLowerCase();
+    let languageInstruction = "";
+    const lang = language.toLowerCase();
 
-if (lang.includes("hindi")) {
-  languageInstruction = "Write the entire story strictly in Hindi using Devanagari script only. Do not use English words.";
-} else if (lang.includes("hinglish")) {
-  languageInstruction = "Write the entire story in Hinglish using Roman script only. Do NOT use Devanagari script.";
-} else {
-  languageInstruction = "Write the entire story strictly in English.";
-}
+    if (lang.includes("hindi")) {
+      languageInstruction =
+        "Write the entire story strictly in Hindi using Devanagari script only. Do not use English words.";
+    } else if (lang.includes("hinglish")) {
+      languageInstruction =
+        "Write the entire story in Hinglish using Roman script only. Do NOT use Devanagari script.";
+    } else {
+      languageInstruction = "Write the entire story strictly in English.";
+    }
 
-    /* -------- GENERATE STORY -------- */
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash",
-      systemInstruction: STORY_SYSTEM_INSTRUCTION,
-      safetySettings: [
-        { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_ONLY_HIGH },
-        { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: HarmBlockThreshold.BLOCK_ONLY_HIGH },
-        { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE },
-      ],
-    });
+    const ai = getGeminiClient();
 
     const finalPrompt = `
 Director Style: ${director}
@@ -137,20 +109,25 @@ ${idea}
 Write the complete cinematic narrated story.
 `;
 
-    const result = await model.generateContent(finalPrompt);
-
-    // Log full JSON response in terminal
-    console.log("Full JSON Response:\n", JSON.stringify(result.response, null, 2));
-
-    return NextResponse.json({
-      text: result.response.text()
+    const result = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: finalPrompt,
+      config: {
+        systemInstruction: STORY_SYSTEM_INSTRUCTION,
+        safetySettings: [
+          { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_ONLY_HIGH },
+          { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: HarmBlockThreshold.BLOCK_ONLY_HIGH },
+          { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE },
+        ],
+      },
     });
 
+    return NextResponse.json({
+      text: result.text ?? "",
+    });
   } catch (error) {
     console.error("Story Agent Error:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 }
-    );
+    const message = error instanceof Error ? error.message : "Internal Server Error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Play, Users, BookOpen, PenTool, Sparkles, Clipboard, Languages, Clock } from "lucide-react";
+import { Users, PenTool, Sparkles, Clipboard, Languages, Clock } from "lucide-react";
 
 export default function DramaAgent() {
   const [topic, setTopic] = useState("");
@@ -9,10 +9,12 @@ export default function DramaAgent() {
   const [language, setLanguage] = useState("hinglish");
   const [duration, setDuration] = useState(10);
   const [loading, setLoading] = useState(false);
-  const [scriptText, setScriptText] = useState(""); // Changed from JSON to String
+  const [scriptText, setScriptText] = useState("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleGenerate = async () => {
     setLoading(true);
+    setErrorMessage(null);
     try {
       const res = await fetch("/api/drama", {
         method: "POST",
@@ -20,9 +22,13 @@ export default function DramaAgent() {
         body: JSON.stringify({ topic, charCount, language, duration }),
       });
       const data = await res.json();
-      setScriptText(data.text);
-    } catch (err) {
-      alert("Error generating script.");
+      if (!res.ok || data.error) {
+        setErrorMessage(data.error || "Error generating script.");
+      } else {
+        setScriptText(data.text || "");
+      }
+    } catch {
+      setErrorMessage("Error generating script. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -72,6 +78,9 @@ export default function DramaAgent() {
           <button onClick={handleGenerate} disabled={loading || !topic} className="w-full mt-10 py-5 rounded-2xl font-black uppercase tracking-[0.2em] text-sm bg-red-600 text-white hover:bg-red-500 transition-all shadow-xl shadow-red-600/20">
             {loading ? "COMMISSIONING SCRIPT..." : "GENERATE THEATRE SCRIPT"}
           </button>
+          {errorMessage && (
+            <p className="mt-4 text-sm text-red-400 text-center">{errorMessage}</p>
+          )}
         </section>
 
         {/* OUTPUT AREA */}

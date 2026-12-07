@@ -1,0 +1,8 @@
+{
+  "name": "StoryAgent & Drama Studio",
+  "description": "AI cinematography production bible generator and theatrical drama scriptwriter.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

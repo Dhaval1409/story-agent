@@ -1,9 +1,21 @@
 
 import Link from 'next/link';
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { format } from 'date-fns';
-import { CricketMatch } from '@/lib/api';
+
+export interface CricketMatch {
+    id: string;
+    status: string;
+    startTime: string;
+    format: string;
+    league: string;
+    homeTeam: string;
+    homeScore?: string;
+    awayTeam: string;
+    awayScore?: string;
+    matchType?: string;
+}
 
 interface MatchCardProps {
     match: CricketMatch;

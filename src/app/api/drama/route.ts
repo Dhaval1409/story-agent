@@ -1,7 +1,5 @@
-import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
 import { NextResponse } from "next/server";
-
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY!);
+import { GEMINI_MODEL, getGeminiClient } from "@/lib/gemini";
 
 const DRAMA_SYSTEM_INSTRUCTION = `
 You are a professional theatre script generator.
@@ -66,23 +64,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ text: "Please provide a drama topic first." });
     }
 
-    /* -------- LANGUAGE ENFORCEMENT -------- */
     let languageInstruction = "";
     const lang = language?.toLowerCase() || "hinglish";
 
     if (lang.includes("hindi")) {
-      languageInstruction = "STRICT: Write the entire script in Hindi using Devanagari script only. Use high-impact theatrical vocabulary.";
+      languageInstruction =
+        "STRICT: Write the entire script in Hindi using Devanagari script only. Use high-impact theatrical vocabulary.";
     } else if (lang.includes("hinglish")) {
-      languageInstruction = "STRICT: Write the entire script in Hinglish using Roman script only (e.g., 'Suno sab log!'). Natural mix of Hindi and English.";
+      languageInstruction =
+        "STRICT: Write the entire script in Hinglish using Roman script only (e.g., 'Suno sab log!'). Natural mix of Hindi and English.";
     } else {
       languageInstruction = "STRICT: Write the entire script in English.";
     }
 
-    /* -------- GENERATE SCRIPT -------- */
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash", // Using the latest model for better drama flow
-      systemInstruction: DRAMA_SYSTEM_INSTRUCTION,
-    });
+    const ai = getGeminiClient();
 
     const finalPrompt = `
     Social Topic: ${topic}
@@ -93,17 +88,20 @@ export async function POST(req: Request) {
     Write a complete, emotionally powerful stage-ready script. Ensure the length is appropriate for a ${duration} minute performance.
     `;
 
-    const result = await model.generateContent(finalPrompt);
-
-    return NextResponse.json({
-      text: result.response.text()
+    const result = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: finalPrompt,
+      config: {
+        systemInstruction: DRAMA_SYSTEM_INSTRUCTION,
+      },
     });
 
+    return NextResponse.json({
+      text: result.text ?? "",
+    });
   } catch (error) {
     console.error("Drama Agent Error:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 }
-    );
+    const message = error instanceof Error ? error.message : "Internal Server Error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -21,13 +21,15 @@ export default function StoryAgentPage() {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState(1);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleGenerate = async () => {
     if (!idea.trim() || !director || loading) {
-      alert("Please enter a vision and select a director.");
+      setErrorMessage("Please enter a vision and select a director.");
       return;
     }
     setLoading(true);
+    setErrorMessage(null);
     setOutput("");
     setNarration("");
     try {
@@ -37,8 +39,13 @@ export default function StoryAgentPage() {
         body: JSON.stringify({ idea, director, language }),
       });
       const storyData = await storyRes.json();
+      if (!storyRes.ok || storyData.error) {
+        setErrorMessage(storyData.error || "Failed to generate story narration.");
+        setLoading(false);
+        return;
+      }
       if (!storyData.text || storyData.text.toLowerCase().includes("provide a story idea first")) {
-        alert("The AI needs a more detailed idea.");
+        setErrorMessage("The AI needs a more detailed idea.");
         setLoading(false);
         return;
       }
@@ -51,10 +58,14 @@ export default function StoryAgentPage() {
         }),
       });
       const chatData = await chatRes.json();
-      setOutput(chatData.text);
+      if (!chatRes.ok || chatData.error) {
+        setErrorMessage(chatData.error || "Failed to generate cinematography breakdown.");
+      } else {
+        setOutput(chatData.text);
+      }
       setActiveTab(1);
-    } catch (error) {
-      alert("Production halted.");
+    } catch {
+      setErrorMessage("Production halted. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -128,6 +139,9 @@ export default function StoryAgentPage() {
                 {loading ? "Processing..." : "Action 🎬"}
               </button>
             </div>
+            {errorMessage && (
+              <p className="mt-4 text-xs text-red-400 font-medium">{errorMessage}</p>
+            )}
           </div>
         </section>
 
@@ -162,7 +176,7 @@ export default function StoryAgentPage() {
                     </button>
                   </div>
                   <p className="text-xl md:text-4xl leading-[1.6] text-white font-serif italic text-center max-w-4xl mx-auto opacity-90">
-                    "{narration}"
+                    &ldquo;{narration}&rdquo;
                   </p>
                   <div className="mt-12 flex justify-center gap-1">
                     <div className="h-1 w-1 rounded-full bg-amber-500/40" />

@@ -1,7 +1,11 @@
-import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
+import { HarmCategory, HarmBlockThreshold } from "@google/genai";
 import { NextResponse } from "next/server";
+import { GEMINI_MODEL, getGeminiClient } from "@/lib/gemini";
 
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY!);
+interface ChatMessage {
+  role: string;
+  content: string;
+}
 
 const DIRECTOR_SELECTION = `
 No structured story detected.
@@ -24,8 +28,9 @@ Reply with a director name to generate a cinematic sequence.
 
 export async function POST(req: Request) {
   try {
-    const { messages, mode } = await req.json();
-    const lastMessage = messages[messages.length - 1]?.content || "";
+    const { messages, mode }: { messages?: ChatMessage[]; mode?: string } = await req.json();
+    const safeMessages = Array.isArray(messages) ? messages : [];
+    const lastMessage = safeMessages[safeMessages.length - 1]?.content || "";
     const generationMode = mode === "precise" ? "precise" : "creative";
 
     if (!lastMessage || lastMessage.trim().length < 25) {
@@ -251,28 +256,28 @@ If any rule fails, regenerate internally.
 END.
 `;
 
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash",
-      systemInstruction,
-      safetySettings: [
-        { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_ONLY_HIGH },
-        { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: HarmBlockThreshold.BLOCK_ONLY_HIGH },
-        { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE },
-      ],
-    });
-
-    const chat = model.startChat({
-      history: messages.slice(0, -1).map((m: any) => ({
+    const ai = getGeminiClient();
+    const chat = ai.chats.create({
+      model: GEMINI_MODEL,
+      history: safeMessages.slice(0, -1).map((m) => ({
         role: m.role === "user" ? "user" : "model",
         parts: [{ text: m.content }],
       })),
+      config: {
+        systemInstruction,
+        safetySettings: [
+          { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_ONLY_HIGH },
+          { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: HarmBlockThreshold.BLOCK_ONLY_HIGH },
+          { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE },
+        ],
+      },
     });
 
-    const result = await chat.sendMessage(lastMessage);
-    return NextResponse.json({ text: result.response.text() });
-
+    const result = await chat.sendMessage({ message: lastMessage });
+    return NextResponse.json({ text: result.text ?? "" });
   } catch (error) {
     console.error("Gemini API Error:", error);
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Internal Server Error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
